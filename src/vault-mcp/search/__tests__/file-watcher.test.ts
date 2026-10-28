@@ -33,6 +33,7 @@ import { atomicWriteFile } from "../../vault-operations/vault-filesystem.js"
 import { logger } from "../../../logger.js"
 import { inProcessBodyTagParser, withBodyTags } from "./body-tag-test-helpers.js"
 import type { BodyTagParser } from "../body-tag-parser.js"
+import { stubEmbedder } from "./stub-embedder.js"
 
 // Auto-spy chokidar: spy: true keeps the real implementation, so the
 // integration tests below watch real temp dirs, while the "watch options" suite
@@ -977,7 +978,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
     const modelEntered = Promise.withResolvers<undefined>()
     const releaseModel = Promise.withResolvers<Float32Array>()
     const modelFinished = Promise.withResolvers<undefined>()
-    const embedder = {
+    const embedder = stubEmbedder({
       embedText: vi
         .fn()
         .mockResolvedValueOnce(vector)
@@ -986,7 +987,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
           return releaseModel.promise
         }),
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
-    }
+    })
     const { testVault, search, database, fire } = await createControlledWatcher(embedder)
     const canvasContent = (text: string): string =>
       JSON.stringify({
@@ -1662,10 +1663,13 @@ describe("file watcher — obsolete events and embedding queues", () => {
       result: { text: "oldquartz", totalPages: 1 },
     }))
     const pdfExtractor: PdfExtractor = { ...unusedPdfExtractor, extractForIndex }
-    const { testVault, search, database, fire } = await createControlledWatcher(embedder, {
-      maxFileBytes: 20,
-      pdfExtractor,
-    })
+    const { testVault, search, database, fire } = await createControlledWatcher(
+      stubEmbedder(embedder),
+      {
+        maxFileBytes: 20,
+        pdfExtractor,
+      },
+    )
     const filePath = join(testVault, "bounded.PDF")
     await writeFile(filePath, "x".repeat(20))
     await fire("add", "bounded.PDF")
@@ -1716,7 +1720,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
         result: { text: "oldquartz", totalPages: 1 },
       }))
       const pdfExtractor: PdfExtractor = { ...unusedPdfExtractor, extractForIndex }
-      const { testVault, database, fire } = await createControlledWatcher(embedder, {
+      const { testVault, database, fire } = await createControlledWatcher(stubEmbedder(embedder), {
         pdfExtractor,
       })
       const warnSpy = vi.spyOn(logger, "warn")
@@ -1787,7 +1791,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
       const finalEntered = Promise.withResolvers<undefined>()
       const releaseFinal = Promise.withResolvers<Float32Array>()
       const vector = new Float32Array(384).fill(0.1)
-      const embedder = {
+      const embedder = stubEmbedder({
         embedText: vi.fn(async (text: string) => {
           if (text === `${prefix}\n\noldquartz`) {
             firstEntered.resolve(undefined)
@@ -1804,7 +1808,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
           return vector
         }),
         embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
-      }
+      })
       const { testVault, database, search, fire } = await createControlledWatcher(embedder)
       const filePath = join(testVault, fileName)
       const sourceWritten = Promise.withResolvers<undefined>()
@@ -1935,7 +1939,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
       }),
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
     }
-    const { testVault, search, fire } = await createControlledWatcher(embedder)
+    const { testVault, search, fire } = await createControlledWatcher(stubEmbedder(embedder))
     const newestEmbedFinished = Promise.withResolvers<undefined>()
     const laterEditEmbedFinished = Promise.withResolvers<undefined>()
     const realNoteEmbed = search.embedNote
@@ -2007,7 +2011,9 @@ describe("file watcher — obsolete events and embedding queues", () => {
       }),
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
     }
-    const { testVault, database, search, fire } = await createControlledWatcher(embedder)
+    const { testVault, database, search, fire } = await createControlledWatcher(
+      stubEmbedder(embedder),
+    )
     const firstEditEmbedFinished = Promise.withResolvers<undefined>()
     const recreatedEmbedFinished = Promise.withResolvers<undefined>()
     const realNoteEmbed = search.embedNote
@@ -2187,7 +2193,9 @@ describe("file watcher — obsolete events and embedding queues", () => {
       embedText: vi.fn().mockResolvedValue(vector),
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
     }
-    const { testVault, database, search, fire } = await createControlledWatcher(embedder)
+    const { testVault, database, search, fire } = await createControlledWatcher(
+      stubEmbedder(embedder),
+    )
     const settledEmbeds: string[] = []
     const realFileEmbed = search.embedFileContent
     vi.spyOn(search, "embedFileContent").mockImplementation(async (params, requestLogger) => {
@@ -2249,7 +2257,9 @@ describe("file watcher — obsolete events and embedding queues", () => {
       }),
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
     }
-    const { testVault, database, search, fire } = await createControlledWatcher(embedder)
+    const { testVault, database, search, fire } = await createControlledWatcher(
+      stubEmbedder(embedder),
+    )
     const pagePath = join(testVault, "page.html")
     const storedContent = () => database.prepare("SELECT path, content FROM file_content").all()
     const storedChunks = () => database.prepare("SELECT file_path FROM file_content_chunks").all()
@@ -2287,7 +2297,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
     const recoveredFinished = Promise.withResolvers<undefined>()
     const failureLogged = Promise.withResolvers<undefined>()
     const vector = new Float32Array(384).fill(0.1)
-    const embedder = {
+    const embedder = stubEmbedder({
       embedText: vi.fn(async (text: string) => {
         if (text === "content\n\noldquartz") {
           failingEntered.resolve(undefined)
@@ -2300,7 +2310,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
         return vector
       }),
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
-    }
+    })
     const { testVault, database, search, fire } = await createControlledWatcher(embedder)
     const realEmbed = search.embedFileContent
     vi.spyOn(search, "embedFileContent").mockImplementation(async (params, requestLogger) => {
@@ -2354,7 +2364,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
     const recoveredEntered = Promise.withResolvers<undefined>()
     const releaseRecovered = Promise.withResolvers<Float32Array>()
     const vector = new Float32Array(384).fill(0.1)
-    const embedder = {
+    const embedder = stubEmbedder({
       embedText: vi.fn(async (text: string) => {
         if (text === "note\n\noldquartz") {
           failingEntered.resolve(undefined)
@@ -2367,7 +2377,7 @@ describe("file watcher — obsolete events and embedding queues", () => {
         return vector
       }),
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
-    }
+    })
     const { testVault, database, search, fire } = await createControlledWatcher(embedder)
     const sourceWritten = Promise.withResolvers<undefined>()
     const realUpsert = search.upsertNote
@@ -3038,13 +3048,13 @@ describe("watchVaultAndBuildIndex — changes during startup", HELD_BATCH_TIMEOU
 
   it("reports a note embedding that fails during the batch once, with no unhandled rejection", async () => {
     const vector = new Float32Array(384).fill(0.1)
-    const embedder = {
+    const embedder = stubEmbedder({
       embedText: vi.fn(async (text: string) => {
         if (text === "failing\n\nfailingtext") throw new Error("controlled model failure")
         return vector
       }),
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
-    }
+    })
     const { testVault, search, fire, startup, finishRebuild } = await createControlledStartup({
       embedder,
     })
@@ -3079,7 +3089,7 @@ describe("watchVaultAndBuildIndex — changes during startup", HELD_BATCH_TIMEOU
   it("lets startup finish while held paths' embeddings are still running", async () => {
     const vector = new Float32Array(384).fill(0.1)
     const modelReady = Promise.withResolvers<undefined>()
-    const embedder = {
+    const embedder = stubEmbedder({
       embedText: vi.fn(async () => {
         await modelReady.promise
         return vector
@@ -3088,7 +3098,7 @@ describe("watchVaultAndBuildIndex — changes during startup", HELD_BATCH_TIMEOU
         await modelReady.promise
         return texts.map(() => vector)
       }),
-    }
+    })
     const { testVault, search, database, fire, startup, finishRebuild } =
       await createControlledStartup({ embedder })
     await writeFile(join(testVault, "note.md"), "pendingopal\n")
@@ -3352,7 +3362,7 @@ describe("watchVaultAndBuildIndex — changes during startup", HELD_BATCH_TIMEOU
     onTestFinished(() => extractionSpy.mockRestore())
     const { startup } = await createControlledStartup({
       rebuild: "real",
-      embedder,
+      embedder: stubEmbedder(embedder),
       beforeStart: async (testVault) => {
         await writeFile(join(testVault, "report.pdf"), "controlled PDF bytes")
       },
@@ -3464,7 +3474,7 @@ describe("watchVaultAndBuildIndex — changes during startup", HELD_BATCH_TIMEOU
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(() => vector)),
     }
     const { testVault, database, fire, startup, finishRebuild } = await createControlledStartup({
-      embedder,
+      embedder: stubEmbedder(embedder),
     })
     const extractionSpy = vi
       .mocked(extractPdfText)

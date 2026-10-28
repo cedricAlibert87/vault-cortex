@@ -174,6 +174,9 @@ export const startServer = async (): Promise<void> => {
     memoryDir: config.memoryDir,
     embeddingEnabled: config.embeddingEnabled,
     rerankMode: config.rerankMode,
+    embeddingModel: config.embeddingModel,
+    rerankModel: config.rerankModel,
+    ftsTokenizer: config.ftsTokenizer,
     windowsBindMount: config.windowsBindMount,
     trustProxyHops: config.trustProxyHops,
     trustForwardedHops: config.trustForwardedHops,
@@ -181,7 +184,16 @@ export const startServer = async (): Promise<void> => {
   })
 
   const { embedder, reranker } = await createSearchModels(
-    { embeddingEnabled: config.embeddingEnabled, rerankMode: config.rerankMode, modelCacheDir },
+    {
+      embeddingEnabled: config.embeddingEnabled,
+      rerankMode: config.rerankMode,
+      embeddingModel: config.embeddingModel,
+      embeddingDimensions: config.embeddingDimensions,
+      embeddingQueryPrefix: config.embeddingQueryPrefix,
+      embeddingPassagePrefix: config.embeddingPassagePrefix,
+      rerankModel: config.rerankModel,
+      modelCacheDir,
+    },
     logger,
   )
 
@@ -192,6 +204,7 @@ export const startServer = async (): Promise<void> => {
     memoryDir: config.memoryEnabled ? config.memoryDir : undefined,
     fileToolsEnabled: config.fileToolsEnabled,
     statusRegistry,
+    ftsTokenizer: config.ftsTokenizer,
   })
 
   // Before the watcher starts, so its template writes are not held and re-read.

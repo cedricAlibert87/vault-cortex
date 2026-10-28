@@ -55,6 +55,10 @@ const FTS5_METACHARACTER_REGEX = new RegExp(`[${RegExp.escape(FTS5_METACHARACTER
  *  phrase is valid and matches no rows. */
 const MATCH_NOTHING_QUERY = '""'
 
+/** FTS5 tokenizer clause the keyword tables are created with: Porter stemming
+ *  over unicode61 — English-oriented (see FTS_TOKENIZER for other languages). */
+export const DEFAULT_FTS_TOKENIZER = "porter unicode61"
+
 /** Matches control characters (Unicode category Cc). FTS5 rejects most ASCII
  *  ones, NUL even inside a quoted phrase; the unicode61 tokenizer splits
  *  indexed text at all of them, just as at a space. */

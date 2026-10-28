@@ -7,9 +7,20 @@ import { createReranker, type Reranker } from "./reranker.js"
 type SearchModels = { embedder: Embedder | undefined; reranker: Reranker | undefined }
 
 /** Builds the search models the config turns on, with transformers.js's cache folder set to
- *  `modelCacheDir` first. Builds neither model when transformers.js fails to import. */
+ *  `modelCacheDir` first. Builds neither model when transformers.js fails to import. An
+ *  unset model setting falls back to the default model. */
 export const createSearchModels = async (
-  params: Pick<VaultConfig, "embeddingEnabled" | "rerankMode"> & { modelCacheDir: string },
+  params: Pick<VaultConfig, "embeddingEnabled" | "rerankMode"> &
+    Partial<
+      Pick<
+        VaultConfig,
+        | "embeddingModel"
+        | "embeddingDimensions"
+        | "embeddingQueryPrefix"
+        | "embeddingPassagePrefix"
+        | "rerankModel"
+      >
+    > & { modelCacheDir: string },
   logger: Logger,
 ): Promise<SearchModels> => {
   const { embeddingEnabled, rerankMode, modelCacheDir } = params
@@ -33,7 +44,13 @@ export const createSearchModels = async (
   }
 
   return {
-    embedder: createEmbedder(logger),
-    reranker: rerankMode === "blended" ? createReranker(logger) : undefined,
+    embedder: createEmbedder(logger, {
+      model: params.embeddingModel,
+      dimensions: params.embeddingDimensions,
+      queryPrefix: params.embeddingQueryPrefix,
+      passagePrefix: params.embeddingPassagePrefix,
+    }),
+    reranker:
+      rerankMode === "blended" ? createReranker(logger, { model: params.rerankModel }) : undefined,
   }
 }

@@ -41,6 +41,7 @@ import {
   LINEAR_GROWTH_ALLOWANCE,
   TIMING_FLOOR_MS,
 } from "../../obsidian-markdown/__tests__/helpers/linear-timing.js"
+import { stubEmbedder } from "./stub-embedder.js"
 
 vi.mock("node:fs/promises", { spy: true })
 vi.mock("../../../utils/fs.js", { spy: true })
@@ -146,7 +147,9 @@ const createEmbeddingRaceIndex = async (
   const dir = await mkdtemp(join(tmpdir(), "embedding-race-"))
   onTestFinished(() => rm(dir, { recursive: true, force: true }))
   const dbPath = join(dir, "index.db")
-  const searchIndex = createSearchIndex(dbPath, embedder, undefined, { fileToolsEnabled: true })
+  const searchIndex = createSearchIndex(dbPath, stubEmbedder(embedder), undefined, {
+    fileToolsEnabled: true,
+  })
   const inspect = new Database(dbPath)
   sqliteVec.load(inspect)
   onTestFinished(() => {
@@ -619,12 +622,13 @@ describe("equal-score tie-breaking in retrieval legs", () => {
   })
 
   /** Every text embeds to the same vector, so all KNN distances tie. */
-  const createUniformEmbedder = () => ({
-    embedText: vi.fn().mockResolvedValue(new Float32Array(384).fill(0.1)),
-    embedBatch: vi.fn().mockImplementation((texts: string[]) => {
-      return Promise.resolve(texts.map(() => new Float32Array(384).fill(0.1)))
-    }),
-  })
+  const createUniformEmbedder = () =>
+    stubEmbedder({
+      embedText: vi.fn().mockResolvedValue(new Float32Array(384).fill(0.1)),
+      embedBatch: vi.fn().mockImplementation((texts: string[]) => {
+        return Promise.resolve(texts.map(() => new Float32Array(384).fill(0.1)))
+      }),
+    })
 
   it("orders tied-distance note vector hits by path regardless of insertion order", async () => {
     const tieIndex = createSearchIndex(":memory:", createUniformEmbedder())
@@ -4387,7 +4391,7 @@ describe("rebuildFromVault deferred PDF content", () => {
       embedBatch: vi.fn(async (texts: readonly string[]) => texts.map(vectorFor)),
     }
     const databasePath = join(directory, "index.db")
-    const firstIndex = createSearchIndex(databasePath, embedder, undefined, {
+    const firstIndex = createSearchIndex(databasePath, stubEmbedder(embedder), undefined, {
       fileToolsEnabled: true,
     })
     for (const file of [
@@ -4421,7 +4425,9 @@ describe("rebuildFromVault deferred PDF content", () => {
       count: 2,
     })
     await writeFile(join(vaultPath, path), "changed disk bytes")
-    const search = createSearchIndex(databasePath, embedder, undefined, { fileToolsEnabled: true })
+    const search = createSearchIndex(databasePath, stubEmbedder(embedder), undefined, {
+      fileToolsEnabled: true,
+    })
     const extractForIndex = vi.fn<PdfExtractor["extractForIndex"]>()
     // Index requests wait for startIndexing, as they do in the real extractor.
     const indexingStarted = Promise.withResolvers<undefined>()
@@ -5099,7 +5105,9 @@ describe("rebuildFromVault PDF embedding completion", () => {
         throw new Error("unexpected batch")
       }),
     }
-    const search = createSearchIndex(":memory:", embedder, undefined, { fileToolsEnabled: true })
+    const search = createSearchIndex(":memory:", stubEmbedder(embedder), undefined, {
+      fileToolsEnabled: true,
+    })
     const pdfExtractor: PdfExtractor = {
       extractForIndex: vi.fn<PdfExtractor["extractForIndex"]>(async ({ path }) => ({
         status: "extracted",
@@ -5154,7 +5162,9 @@ describe("rebuildFromVault PDF embedding completion", () => {
         throw new Error("unexpected batch")
       }),
     }
-    const search = createSearchIndex(":memory:", embedder, undefined, { fileToolsEnabled: true })
+    const search = createSearchIndex(":memory:", stubEmbedder(embedder), undefined, {
+      fileToolsEnabled: true,
+    })
     const pdfExtractor: PdfExtractor = {
       extractForIndex: vi.fn<PdfExtractor["extractForIndex"]>(async () => ({
         status: "extracted",
@@ -5978,12 +5988,12 @@ describe("rebuildFromVault", () => {
     const dbDir = await mkdtemp(join(tmpdir(), "rebuild-keep-failed-"))
     onTestFinished(() => rm(dbDir, { recursive: true, force: true }))
     const dbPath = join(dbDir, "index.db")
-    const embedder = {
+    const embedder = stubEmbedder({
       embedText: vi.fn().mockResolvedValue(new Float32Array(384).fill(0.1)),
       embedBatch: vi.fn().mockImplementation((texts: string[]) => {
         return Promise.resolve(texts.map(() => new Float32Array(384).fill(0.1)))
       }),
-    }
+    })
     const memoryIndex = createSearchIndex(dbPath, embedder, undefined, { memoryDir: "About Me" })
     const inspect = new Database(dbPath, { readonly: true })
     sqliteVec.load(inspect)
@@ -10012,12 +10022,13 @@ describe("vaultStats", () => {
 describe("embedding pipeline", () => {
   const DIMENSIONS = 384
 
-  const createMockEmbedder = () => ({
-    embedText: vi.fn().mockResolvedValue(new Float32Array(DIMENSIONS).fill(0.1)),
-    embedBatch: vi.fn().mockImplementation((texts: string[]) => {
-      return Promise.resolve(texts.map(() => new Float32Array(DIMENSIONS).fill(0.1)))
-    }),
-  })
+  const createMockEmbedder = () =>
+    stubEmbedder({
+      embedText: vi.fn().mockResolvedValue(new Float32Array(DIMENSIONS).fill(0.1)),
+      embedBatch: vi.fn().mockImplementation((texts: string[]) => {
+        return Promise.resolve(texts.map(() => new Float32Array(DIMENSIONS).fill(0.1)))
+      }),
+    })
 
   const NOTE_FOR_EMBEDDING = `---
 title: Test Note
@@ -11621,7 +11632,7 @@ describe("background embedding waits for foreground work", () => {
 
   it("a memory-entry batch runs after 5 seconds while a tool call is still running", async () => {
     const embedder = createSameVectorEmbedder()
-    const searchIndex = createSearchIndex(":memory:", embedder, undefined, {
+    const searchIndex = createSearchIndex(":memory:", stubEmbedder(embedder), undefined, {
       memoryDir: "About Me",
     })
     const notePath = "About Me/Practices.md"
@@ -11663,7 +11674,7 @@ describe("background embedding waits for foreground work", () => {
 
   it("memory-entry batches wait while a tool call runs and embed after it returns", async () => {
     const embedder = createSameVectorEmbedder()
-    const searchIndex = createSearchIndex(":memory:", embedder, undefined, {
+    const searchIndex = createSearchIndex(":memory:", stubEmbedder(embedder), undefined, {
       memoryDir: "About Me",
     })
     const notePath = "About Me/Practices.md"
@@ -13029,7 +13040,7 @@ describe("HTML pages", () => {
 
     await rebuildVaultOf(
       [{ path: "runbook.html", content: "<p>visiblequartz</p><script>scriptquartz()</script>" }],
-      embedder,
+      stubEmbedder(embedder),
     )
 
     expect(embedder.embedText).toHaveBeenCalledExactlyOnceWith("runbook\n\nvisiblequartz")
@@ -13171,7 +13182,7 @@ describe("scripts", () => {
     })
     const { database } = await rebuildVaultOf({
       files: [...SCRIPT_FILES, { path: "notes.txt", content: "plain text control\n" }],
-      embedder,
+      embedder: stubEmbedder(embedder),
     })
 
     const phrases = [
@@ -13606,10 +13617,10 @@ describe("committed embedding source versions", () => {
     const vaultPath = join(dir, "vault")
     await mkdir(vaultPath)
     await writeFile(join(vaultPath, "new.md"), "New successfully parsed source.")
-    const embedder = {
+    const embedder = stubEmbedder({
       embedText: vi.fn().mockResolvedValue(new Float32Array(384).fill(0.1)),
       embedBatch: vi.fn().mockResolvedValue([]),
-    }
+    })
     const index = createSearchIndex(join(dir, "index.db"), embedder, undefined, {
       memoryDir: "About Me",
     })
@@ -13684,12 +13695,14 @@ describe("committed embedding source versions", () => {
       join(vaultPath, "About Me/Practices.md"),
       "## Practices\n\n- **2026-07-01**: Keep current entries.",
     )
-    const embedder = {
+    const embedder = stubEmbedder({
       embedText: vi.fn().mockResolvedValue(new Float32Array(384).fill(0.1)),
-      embedBatch: vi.fn().mockImplementation((texts: string[]) => {
-        return Promise.resolve(texts.map(() => new Float32Array(384).fill(0.1)))
-      }),
-    }
+      embedBatch: vi
+        .fn()
+        .mockImplementation((texts: string[]) =>
+          Promise.resolve(texts.map(() => new Float32Array(384).fill(0.1))),
+        ),
+    })
     const dbPath = join(dir, "index.db")
     const index = createSearchIndex(dbPath, embedder, undefined, {
       fileToolsEnabled: true,
@@ -14086,12 +14099,13 @@ describe("embedding a source stored past the chunk count cap", () => {
 
 describe("file content vector embeddings", () => {
   const DIMENSIONS = 384
-  const createMockEmbedder = () => ({
-    embedText: vi.fn().mockResolvedValue(new Float32Array(DIMENSIONS).fill(0.1)),
-    embedBatch: vi.fn().mockImplementation((texts: string[]) => {
-      return Promise.resolve(texts.map(() => new Float32Array(DIMENSIONS).fill(0.1)))
-    }),
-  })
+  const createMockEmbedder = () =>
+    stubEmbedder({
+      embedText: vi.fn().mockResolvedValue(new Float32Array(DIMENSIONS).fill(0.1)),
+      embedBatch: vi.fn().mockImplementation((texts: string[]) => {
+        return Promise.resolve(texts.map(() => new Float32Array(DIMENSIONS).fill(0.1)))
+      }),
+    })
 
   const TEXT_FILE_CONTENT = "System design overview with diagrams and architecture notes."
 
@@ -14607,7 +14621,7 @@ describe("note aliases in stored chunk text", () => {
     const dir = await mkdtemp(join(tmpdir(), "alias-chunks-"))
     onTestFinished(() => rm(dir, { recursive: true, force: true }))
     const dbPath = join(dir, "index.db")
-    const chunkIndex = createSearchIndex(dbPath, uniformEmbedder())
+    const chunkIndex = createSearchIndex(dbPath, stubEmbedder(uniformEmbedder()))
 
     const sourceVersion = seedEmbeddingSource(chunkIndex, params)
     await chunkIndex.embedNote({ sourceVersion, ...params }, logger)
@@ -14667,12 +14681,12 @@ describe("TOC source-path forwarding at the embed call sites", () => {
     onTestFinished(() => rm(dir, { recursive: true, force: true }))
     const dbPath = join(dir, "index.db")
 
-    const uniformEmbedder = {
+    const uniformEmbedder = stubEmbedder({
       embedText: vi.fn().mockResolvedValue(new Float32Array(384).fill(0.1)),
       embedBatch: vi.fn().mockImplementation((texts: string[]) => {
         return Promise.resolve(texts.map(() => new Float32Array(384).fill(0.1)))
       }),
-    }
+    })
     const forwardingIndex = createSearchIndex(dbPath, uniformEmbedder, undefined, {
       fileToolsEnabled: true,
     })
@@ -15392,5 +15406,109 @@ describe("body tags", () => {
         .recentNotes({}, logger)
         .map(({ path, tags, body_tags }) => ({ path, tags, body_tags })),
     ).toEqual([{ path: "old.md", tags: [], body_tags: undefined }])
+  })
+})
+
+describe("search settings on a warm database", () => {
+  const createWarmDb = async (): Promise<string> => {
+    const dir = await mkdtemp(join(tmpdir(), "search-settings-"))
+    onTestFinished(() => rm(dir, { recursive: true, force: true }))
+    return join(dir, "search.db")
+  }
+  const tokenizerOf = (dbPath: string, table: string): string => {
+    const inspect = new Database(dbPath)
+    const row = inspect
+      .prepare<[string], { sql: string }>(`SELECT sql FROM sqlite_master WHERE name = ?`)
+      .get(table)
+    inspect.close()
+    const match = /tokenize='([^']+)'/.exec(row?.sql ?? "")
+
+    return match?.[1] ?? "(no table)"
+  }
+  const countRows = (dbPath: string, table: string): number => {
+    const inspect = new Database(dbPath)
+    sqliteVec.load(inspect)
+    const row = inspect.prepare<[], { n: number }>(`SELECT count(*) AS n FROM ${table}`).get()
+    inspect.close()
+
+    return row?.n ?? -1
+  }
+  const stubFor = (signature: string) =>
+    Object.assign(
+      stubEmbedder({
+        embedText: vi.fn().mockResolvedValue(new Float32Array(384).fill(0.1)),
+        embedBatch: vi.fn().mockImplementation((texts: string[]) => {
+          return Promise.resolve(texts.map(() => new Float32Array(384).fill(0.1)))
+        }),
+      }),
+      { signature },
+    )
+
+  it("creates the keyword tables with the configured tokenizer", async () => {
+    const dbPath = await createWarmDb()
+    createSearchIndex(dbPath, undefined, undefined, {
+      fileToolsEnabled: true,
+      ftsTokenizer: "unicode61 remove_diacritics 2",
+    })
+
+    expect([tokenizerOf(dbPath, "notes_fts"), tokenizerOf(dbPath, "file_content_fts")]).toEqual([
+      "unicode61 remove_diacritics 2",
+      "unicode61 remove_diacritics 2",
+    ])
+  })
+
+  it("recreates the keyword tables when the tokenizer changes, and keeps them otherwise", async () => {
+    const dbPath = await createWarmDb()
+    const first = createSearchIndex(dbPath, undefined, undefined, { fileToolsEnabled: true })
+    first.upsertNote(
+      withBodyTags({ filePath: "a.md", rawContent: "# Alpha\n", fileStat: testStat(1) }),
+      logger,
+    )
+    createSearchIndex(dbPath, undefined, undefined, { fileToolsEnabled: true })
+
+    // The default tokenizer keeps the table and its rows.
+    expect(countRows(dbPath, "notes_fts")).toBe(1)
+
+    createSearchIndex(dbPath, undefined, undefined, {
+      fileToolsEnabled: true,
+      ftsTokenizer: "unicode61",
+    })
+
+    expect({
+      tokenizer: tokenizerOf(dbPath, "notes_fts"),
+      rows: countRows(dbPath, "notes_fts"),
+    }).toEqual({ tokenizer: "unicode61", rows: 0 })
+  })
+
+  it("drops the chunk and vector tables when the embedding signature changes", async () => {
+    const dbPath = await createWarmDb()
+    const first = createSearchIndex(dbPath, stubFor("model-a|384|"), undefined, {
+      fileToolsEnabled: true,
+    })
+    const sourceVersion = first.upsertNote(
+      withBodyTags({
+        filePath: "a.md",
+        rawContent: "# Alpha\n\nSome text.\n",
+        fileStat: testStat(1),
+      }),
+      logger,
+    )
+    await first.embedNote(
+      { notePath: "a.md", rawContent: "# Alpha\n\nSome text.\n", sourceVersion },
+      logger,
+    )
+
+    expect(countRows(dbPath, "note_vectors")).toBe(1)
+
+    createSearchIndex(dbPath, stubFor("model-a|384|"), undefined, { fileToolsEnabled: true })
+
+    expect(countRows(dbPath, "note_vectors")).toBe(1)
+
+    createSearchIndex(dbPath, stubFor("model-b|384|"), undefined, { fileToolsEnabled: true })
+
+    expect({
+      chunks: countRows(dbPath, "note_chunks"),
+      vectors: countRows(dbPath, "note_vectors"),
+    }).toEqual({ chunks: 0, vectors: 0 })
   })
 })
