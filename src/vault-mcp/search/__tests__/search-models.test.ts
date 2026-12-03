@@ -22,7 +22,14 @@ const mockTransformers = () => {
   }
 }
 
-const EMBEDDER_API = { embedText: expect.any(Function), embedBatch: expect.any(Function) }
+const EMBEDDER_API = {
+  embedText: expect.any(Function),
+  embedQuery: expect.any(Function),
+  embedBatch: expect.any(Function),
+  model: "Xenova/bge-small-en-v1.5",
+  dimensions: 384,
+  signature: "Xenova/bge-small-en-v1.5|384|",
+}
 const RERANKER_API = { rerankPairs: expect.any(Function) }
 
 describe("createSearchModels", () => {

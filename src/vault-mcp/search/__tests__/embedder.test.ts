@@ -118,7 +118,7 @@ describe("createEmbedder", () => {
       expect(infoSpy).toHaveBeenCalledWith(
         "embedding model loaded",
         // The load time varies run to run; its presence and type are the contract.
-        { model: "Xenova/bge-small-en-v1.5", elapsedMs: expect.any(Number) },
+        { model: "Xenova/bge-small-en-v1.5", dimensions: 384, elapsedMs: expect.any(Number) },
       )
     })
 
